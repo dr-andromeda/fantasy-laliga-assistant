@@ -26,6 +26,7 @@ from fantasy_assistant.model import (
     ScoringRules,
 )
 from fantasy_assistant.providers.base import FantasyProvider, load_yaml_config
+from fantasy_assistant.snapshot import STALE_AFTER_DAYS, age_in_days, read_fetched_at
 
 _API_BASE = "https://api-fantasy.llt-services.com/api"
 _POSITION_BY_ID = {1: Position.GK, 2: Position.DEF, 3: Position.MID, 4: Position.FWD}
@@ -68,15 +69,29 @@ class LaLigaFantasyProvider(FantasyProvider):
             try:
                 raw = self._get("/v3/players")
                 self._snapshot("players", raw)
+                self.data_origin = "live LaLiga Fantasy API"
                 return [self._parse_player(p) for p in raw]
             except (httpx.HTTPError, ValueError, KeyError) as exc:
                 if self.source == "api":
                     raise
                 print(f"[laliga] live API unavailable ({exc}); using CSV snapshot")
             # after a failed live call, prefer a local data/players.csv if the user has one
-            return self._players_from_csv(self._resolve_csv("players.csv", allow_local=True))
+            return self._load_csv_players(allow_local=True)
         # source == "csv": always the bundled fictional sample, for reproducibility
-        return self._players_from_csv(self._resolve_csv("players.csv", allow_local=False))
+        return self._load_csv_players(allow_local=False)
+
+    def _load_csv_players(self, *, allow_local: bool) -> list[Player]:
+        path = self._resolve_csv("players.csv", allow_local=allow_local)
+        if path == self._sample_path("players.csv"):
+            self.data_origin = "sample"
+        else:
+            fetched = read_fetched_at(path)
+            age = age_in_days(path)
+            when = f"fetched {fetched:%Y-%m-%d}" if fetched else "fetch date unknown"
+            self.data_origin = f"local snapshot ({when})"
+            if age is not None and age > STALE_AFTER_DAYS:
+                print(f"[laliga] local snapshot is {age} days old; run `fla data update`")
+        return self._players_from_csv(path)
 
     def fixtures(self, upcoming: int = 5) -> list[Fixture]:
         path = self._resolve_csv("fixtures.csv", allow_local=self.source != "csv")

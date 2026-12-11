@@ -63,6 +63,7 @@ class BiwengerProvider(FantasyProvider):
     # -- public API ------------------------------------------------------
     def load_players(self) -> list[Player]:
         data = self._data()
+        self.data_origin = "live Biwenger API"
         team_name = {int(tid): t["name"] for tid, t in data["teams"].items()}
 
         players: list[Player] = []

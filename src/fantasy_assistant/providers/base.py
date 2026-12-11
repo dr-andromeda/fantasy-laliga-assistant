@@ -35,6 +35,11 @@ class FantasyProvider(abc.ABC):
     #: short lowercase identifier, e.g. "laliga"
     key: str
 
+    #: where the last :meth:`load_players` call got its data from, in plain words
+    #: ("live API", "local snapshot", "sample"...). Reports print it so nobody mistakes
+    #: the fictional demo league for real data.
+    data_origin: str = "not loaded yet"
+
     @abc.abstractmethod
     def load_players(self) -> list[Player]:
         """The full player universe with current prices and points."""

@@ -66,6 +66,15 @@ Biwenger's already slot in behind the same seam; Comunio would be a third.
   [How the QUBO comparison works](#how-the-qubo-comparison-works) — including
   a real, reproducible finding about which solver actually handles this
   problem's constraints better.
+- `fla squad report` — everything above in **one self-contained HTML file**:
+  your squad, the recommended XI drawn on a pitch, suggested transfers and the
+  backtest chart. No server, no JavaScript; open it in a browser or send it to
+  a friend. It states where its data came from, and says so loudly when that
+  is the fictional sample.
+- `fla data update` — refresh the local player database (prices, points,
+  form, injuries, next fixtures) from a live source into a git-ignored
+  snapshot, stamped with when it was fetched. See
+  [Where the data comes from](#where-the-data-comes-from).
 
 See [Roadmap](#roadmap) for what's still open.
 
@@ -101,6 +110,12 @@ fla squad backtest --squad examples/squad.example.yaml
 # cross-position squad restructuring, exact vs. simulated annealing vs. tabu
 pip install -e ".[solver]"
 fla squad qubo-transfers --squad examples/squad.example.yaml
+
+# one HTML page with the squad, the XI on a pitch, transfers and the backtest
+fla squad report --squad examples/squad.example.yaml --out report.html
+
+# refresh the player database from a live source (real prices and points)
+fla data update
 ```
 
 ### Where the data comes from
@@ -131,14 +146,19 @@ reuses LaLiga Fantasy's own squad rules and scoring config — see
   Deterministic, offline, used by the tests and examples. Not real data.
 - `--source api`: the live endpoint only, no fallback.
 
-To populate that local `data/players.csv` (git-ignored) — useful for working
-offline, or when you want `laliga`'s multi-gameweek fixtures rather than
-Biwenger's single one:
+To keep that local snapshot (git-ignored) fresh, one command:
 
 ```bash
-python scripts/fetch_squads.py                  # auto: official API, then Biwenger
-python scripts/fetch_squads.py --source biwenger
+fla data update            # today's players, prices, points, form, injuries, fixtures
 ```
+
+It fetches from Biwenger by default, writes `data/players.csv` and
+`data/fixtures.csv`, and stamps the first line with when it was fetched. Run
+it whenever you want current numbers — the market moves every matchday. A
+snapshot older than a week is called out (`local snapshot is N days old`)
+instead of being trusted silently, and every report names its data source.
+`--provider laliga` uses the official endpoint only and fails if it's down.
+`scripts/fetch_squads.py` is the older standalone version of the same job.
 
 (`--source transfermarkt`, needing `pip install -e ".[scrape]"`, gets real
 names only — prices/points are estimated, not real.)
@@ -293,6 +313,8 @@ providers/          one adapter per platform
 model.py            Player, Squad, Fixture, ScoringRules, Constraints  (the shared vocabulary)
 squad_io.py         load squad.yaml + fuzzy-match names
 squad_init.py       quick-list -> squad.yaml (typo-tolerant, no login needed)
+report.py           one-file HTML report: squad, XI on a pitch, transfers, backtest
+snapshot.py         refresh the local player database from a live source
 valuation.py        the no-model baseline valuation
 prediction.py       the points predictor (form x minutes x fixture)
 optimize.py         lineup + captain optimizer
@@ -319,8 +341,9 @@ payload — that's what keeps it multi-platform.
 - [ ] Extend the backtest to cover transfers -- **blocked**: needs a season of historical prices, which no source here provides (only current, live prices) -- and real fixture/minutes history instead of form alone
 - [x] Squad entry without hand-written YAML: `fla squad init` resolves a quick, flat name list into a canonical `squad.yaml` (`squad_init.py`) -- a deliberate substitute for a real `import_squad()`, which would need a login token this public-data-only project doesn't handle
 - [x] Biwenger provider: live, unauthenticated, no local file needed, reuses LaLiga Fantasy's own rules (`providers/biwenger.py`, `--provider biwenger`)
-- [ ] Web dashboard (the core is already a library -- a genuinely open, unstarted piece of work, not blocked on anything)
-- [ ] Scheduled weekly report (Telegram / email -- needs the user's own bot token / SMTP credentials to build against, not just code)
+- [x] Static HTML report (`report.py`, `fla squad report`) and a one-command refresh of the player database (`snapshot.py`, `fla data update`)
+- [ ] A live web dashboard (a server with auto-refresh and saved squads) -- the static report covers the viewing side; this is the unstarted interactive part
+- [ ] Scheduled weekly delivery of that report (Telegram / email -- needs the user's own bot token / SMTP credentials, not just code; generating it is already one command)
 
 ## Caveats
 

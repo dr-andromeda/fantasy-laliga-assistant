@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated
 
+import httpx
 import typer
 from rich.console import Console
 from rich.table import Table
@@ -15,6 +16,8 @@ from fantasy_assistant.optimize import best_lineup
 from fantasy_assistant.prediction import PointsPredictor, PredictorConfig, SquadProjection
 from fantasy_assistant.providers import AVAILABLE, get_provider
 from fantasy_assistant.qubo_squad import compare_solvers
+from fantasy_assistant.report import build_report
+from fantasy_assistant.snapshot import write_snapshot
 from fantasy_assistant.squad_init import parse_quick_list, render_squad_yaml, resolve_quick_list
 from fantasy_assistant.squad_io import SquadResolutionError, load_squad, match_player
 from fantasy_assistant.transfers import suggest_transfers
@@ -27,8 +30,10 @@ app = typer.Typer(
 )
 players_app = typer.Typer(help="Explore the player universe.")
 squad_app = typer.Typer(help="Work with your own squad.")
+data_app = typer.Typer(help="Keep the local player database fresh.")
 app.add_typer(players_app, name="players")
 app.add_typer(squad_app, name="squad")
+app.add_typer(data_app, name="data")
 
 console = Console()
 
@@ -127,6 +132,72 @@ def squad_init(
         console.print("[yellow]Heads up -- this squad doesn't pass the rules yet:[/yellow]")
         for p in problems:
             console.print(f"  - {p}")
+
+
+@squad_app.command("report")
+def squad_report(
+    squad_file: Annotated[Path, typer.Option("--squad", "-s", help="Path to squad.yaml")],
+    out_file: Annotated[Path, typer.Option("--out", "-o", help="HTML file to write")] = Path(
+        "report.html"
+    ),
+    provider: ProviderOpt = "laliga",
+    source: SourceOpt = "auto",
+    horizon: HorizonOpt = 3,
+    transfers: Annotated[
+        int, typer.Option("--transfers", "-t", help="Max transfers to suggest")
+    ] = 3,
+) -> None:
+    """Write one self-contained HTML report: squad, recommended XI, transfers, backtest."""
+    prov = get_provider(provider, source=source)
+    universe = prov.load_players()
+    fixtures = prov.fixtures(upcoming=max(horizon, 5))
+    constraints = prov.constraints()
+
+    try:
+        squad = load_squad(squad_file, universe)
+        page = build_report(
+            squad, universe, fixtures, constraints, horizon=horizon, max_transfers=transfers,
+            provider=provider, origin=prov.data_origin,
+        )
+    except (SquadResolutionError, FileNotFoundError, ValueError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+
+    out_file.write_text(page, encoding="utf-8")
+    console.print(
+        f"[green]Wrote {out_file}[/green]  (data: {prov.data_origin}) -- open it in a browser."
+    )
+
+
+@data_app.command("update")
+def data_update(
+    provider: Annotated[
+        str, typer.Option("--provider", "-p", help="Where to fetch from: biwenger | laliga")
+    ] = "biwenger",
+    out_dir: Annotated[
+        Path, typer.Option("--out-dir", help="Folder for the snapshot (git-ignored)")
+    ] = Path("data"),
+) -> None:
+    """Fetch today's players, prices, points and fixtures into the local snapshot.
+
+    `--provider laliga` uses the official endpoint only and fails if it is down;
+    biwenger (the default) is the reliable source. Commands with `--source auto`
+    then use this snapshot whenever the official API is unreachable.
+    """
+    try:
+        prov = get_provider(provider, source="api" if provider == "laliga" else "auto")
+        info = write_snapshot(prov, out_dir)
+    except (httpx.HTTPError, ValueError) as exc:
+        console.print(f"[red]Could not update the player database: {exc}[/red]")
+        raise typer.Exit(1) from exc
+
+    console.print(
+        f"[green]Updated {info.players} players[/green]  ({info.origin}) -> {info.players_path}"
+    )
+    if info.fixtures_path:
+        console.print(f"  and {info.fixtures} fixtures -> {info.fixtures_path}")
+    else:
+        console.print("[yellow]  no upcoming fixtures were available; none written[/yellow]")
 
 
 @squad_app.command("show")
