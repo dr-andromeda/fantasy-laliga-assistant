@@ -44,6 +44,7 @@ background:rgba(167,139,250,.08);font-size:.92rem}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
 .card .k{font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .card .v{font-size:1.5rem;font-weight:650;margin-top:4px}
+.tw{overflow-x:auto;border-radius:12px}
 table{width:100%;border-collapse:collapse;font-size:.92rem;background:var(--card);
 border:1px solid var(--line);border-radius:12px;overflow:hidden}
 th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line)}
@@ -100,7 +101,7 @@ def _squad_table(
         f'<th class="n">Pts</th><th class="n">Form</th><th>Next</th>'
         f'<th class="n">Proj {projection.horizon} GW</th></tr>'
     )
-    return f"<table>{head}{''.join(rows)}</table>"
+    return f'<div class="tw"><table>{head}{"".join(rows)}</table></div>'
 
 
 def _pitch_svg(
@@ -192,9 +193,9 @@ def _transfers_section(plan: TransferPlan) -> str:
     )
     return (
         "<h2>Suggested transfers</h2>"
-        "<table><tr><th>Pos</th><th>Sell</th><th>Buy</th>"
+        '<div class="tw"><table><tr><th>Pos</th><th>Sell</th><th>Buy</th>'
         '<th class="n">Net cost</th><th class="n">Gain</th></tr>'
-        f"{rows}</table>"
+        f"{rows}</table></div>"
         f"<p>Total <b class=ok>+{plan.total_gain:.1f}</b> projected points over {plan.horizon} GW · "
         f"net spend {plan.net_cost / 1_000_000:+.2f}M · budget {_m(plan.budget_before)} → "
         f"{plan.budget_after / 1_000_000:.2f}M.</p>{warn}"
